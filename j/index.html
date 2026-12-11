@@ -34,7 +34,9 @@ a.s{display:block;margin-top:14px;color:#4A5567;font-size:14px}
   var open = document.getElementById('open');
   if (!code) { document.getElementById('msg').textContent = '초대 주소가 올바르지 않아요'; document.getElementById('hint').textContent = '보낸 사람에게 참가 코드를 다시 받아 주세요'; open.style.display = 'none'; return; }
   document.getElementById('code').textContent = code;
-  var store = 'https://play.google.com/store/apps/details?id=com.weekend.detoxvs';
+  // 스토어 주소에 참가 코드를 실어 두면, 설치 뒤 첫 실행 때 앱이 읽어서 참가 화면을 바로 연다
+  var store = 'https://play.google.com/store/apps/details?id=com.weekend.detoxvs&referrer=' + encodeURIComponent('c=' + code);
+  document.getElementById('store').href = store;
   var isAndroid = /Android/i.test(navigator.userAgent);
   // 안드로이드는 intent 주소를 쓰면 앱이 없을 때 스토어로 넘어간다
   var url = isAndroid ? 'intent://join?code=' + code + '#Intent;scheme=detoxvs;package=com.weekend.detoxvs;S.browser_fallback_url=' + encodeURIComponent(store) + ';end' : 'detoxvs://join?code=' + code;
