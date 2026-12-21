@@ -33,6 +33,7 @@ main{padding:28px 32px 60px;min-width:0}
 .stat .s{font-size:12px;color:var(--sub)}
 .stat.alert{box-shadow:inset 0 0 0 2px #FFD43B}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hb{display:flex;flex-direction:column;gap:10px;margin-top:14px}.hr{display:grid;grid-template-columns:minmax(90px,150px) 1fr 54px;align-items:center;gap:10px;font-size:13.5px}.hr span{color:var(--tx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hr .pill{font-style:normal;font-size:11px}.ht{height:10px;border-radius:5px;background:#EEF0F4;overflow:hidden}.ht i{display:block;height:100%;border-radius:5px;background:var(--blue)}.hr b{text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
 .card h2{font-size:15px;font-weight:800;margin-bottom:2px}
 .card .cap{font-size:12.5px;color:var(--sub);margin-bottom:10px}
 .chart{position:relative}
@@ -115,7 +116,19 @@ function kst(t) { return new Date(new Date(t).getTime() + 9 * 3600e3); }
 function dt(t) { if (!t) return '–'; var d = kst(t); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + ' ' + ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
 function day(t) { var d = kst(t); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); }
 function ago(t) { if (!t) return '기록 없음'; var s = (Date.now() - new Date(t).getTime()) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.floor(s / 60) + '분 전'; if (s < 86400) return Math.floor(s / 3600) + '시간 전'; return Math.floor(s / 86400) + '일 전'; }
-var TN = { yt_shorts: '쇼츠', youtube: '유튜브', ig_reels: '릴스', instagram: '인스타', tiktok: '틱톡', games: '게임', facebook: '페이스북', x: 'X', threads: '스레드', internet: '인터넷', blind: '블라인드', kakao: '카카오톡' };
+var MN = { single: '짧은 승부', daily: '매일 한판', total: '장기전', limit: '제한시간', old: '예전 방식' };
+function h2(x) { return ('0' + x).slice(-2) + ':00'; }
+// 대결의 지금 상태: 끝남 / 시작 전(예약 시각이 지났으면 지연) / 진행 중
+function gState(x) { return x.ended ? '<span class="pill">끝남</span>' : x.status === 'pending' ? (x.mode && x.sched_at && Date.parse(x.sched_at) < Date.now() ? '<span class="pill r">지연</span>' : '<span class="pill w">' + (x.mode ? '시작 전' : '수락 대기') + '</span>') : '<span class="pill b">진행 중</span>'; }
+function gSpan(x) { var s = x.count_at || (x.mode ? x.sched_at : x.start_at); return day(s) + ' ~ ' + (x.end_at ? day(new Date(Date.parse(x.end_at) - 1).toISOString()) : '무기한'); }
+function gWin(x) { if (!x.mode || x.mode === 'single') return ''; var full = x.win_start == null || x.win_start === x.cutoff_hour; return (full ? '하루 종일' : h2(x.win_start) + '~' + h2(x.cutoff_hour || 24)) + ' · ' + (x.cutoff_hour ? h2(x.cutoff_hour) : '자정') + ' 정산'; }
+// 가로 막대 목록(버전 분포·방식별 수): 한 줄에 이름, 막대, 값
+function hbars(rows, unit) {
+  var max = Math.max.apply(null, rows.map(function (r) { return r.n; }).concat([1]));
+  return rows.length ? '<div class="hb">' + rows.map(function (r) { return '<div class="hr"><span>' + esc(r.l) + (r.tag ? ' <i class="pill ' + r.tagc + '">' + r.tag + '</i>' : '') + '</span><div class="ht"><i style="width:' + Math.max(2, r.n / max * 100) + '%"></i></div><b>' + r.n + unit + '</b></div>'; }).join('') + '</div>' : '<div class="sub" style="padding:14px 0">아직 자료가 없어요.</div>';
+}
+function vnum(v) { var m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); return m ? +m[1] * 10000 + +m[2] * 100 + +m[3] : 0; }
+var TN = { yt_shorts: '쇼츠', youtube: '유튜브', ig_reels: '릴스', instagram: '인스타', tiktok: '틱톡', games: '게임', facebook: '페이스북', x: 'X', threads: '스레드', internet: '인터넷', blind: '블라인드', kakao: '카카오톡', stocks: '주식', shopping: '쇼핑' };
 
 var CFG = window.DETOXVS || {}, DEMO = /[?&]demo/.test(location.search);
 try { var saved = JSON.parse(localStorage.getItem('detoxvs_admin_cfg') || 'null'); if (saved && !CFG.supabaseUrl) CFG = saved; } catch (e) { }
@@ -144,7 +157,7 @@ function login(email, pw) {
 function logout() { S.tok = null; try { sessionStorage.removeItem('detoxvs_admin'); } catch (e) { } render(); }
 
 /* ---- 화면 ---- */
-var NAV = [['home', '현황'], ['ask', '문의/제안'], ['report', '신고'], ['users', '사용자'], ['groups', '대결'], ['config', '공지·감지 설정']];
+var NAV = [['home', '현황'], ['ask', '문의/제안'], ['report', '신고'], ['users', '사용자'], ['groups', '대결'], ['config', '공지·업데이트·설정']];
 function render() {
   var app = $('#app');
   if (!DEMO && !(CFG.supabaseUrl && CFG.anonKey)) { app.innerHTML = setupView(); return; }
@@ -175,7 +188,7 @@ function load() {
   else if (v === 'ask' || v === 'report') { S.fb.kind = v; fbLoad(); }
   else if (v === 'users') usLoad();
   else if (v === 'groups') grLoad();
-  else if (v === 'config') Promise.all([rpc('admin_notice_get'), rpc('admin_config_get')]).then(function (a) { cfgView(a[0], a[1]); }).catch(fail);
+  else if (v === 'config') Promise.all([rpc('admin_notice_get'), rpc('admin_config_get'), rpc('admin_stats')]).then(function (a) { S.stats = a[2]; cfgView(a[0], a[1], a[2]); }).catch(fail);
 }
 function stat(l, v, s, alert) { return '<div class="card stat' + (alert ? ' alert' : '') + '"><div class="l">' + l + '</div><div class="v">' + (v == null ? '–' : Number(v).toLocaleString('ko-KR')) + '</div><div class="s">' + (s || '&nbsp;') + '</div></div>'; }
 // 14일 막대: 한 지표에 한 차트(축을 섞지 않는다). 막대 위에 올리면 날짜와 값이 뜬다
@@ -191,11 +204,16 @@ function bars(series, key, unit) {
   return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="최근 14일 추이"><line x1="0" x2="' + W + '" y1="' + (H - pad) + '" y2="' + (H - pad) + '" stroke="#E6E9EE"></line>' + h + '</svg><div class="tip"></div></div>';
 }
 function homeView(s) {
+  var mv = (s.min_version && s.min_version.num) || 0;
   setMain(head('현황', '<span class="sub">' + dt(s.now) + ' 기준</span><button class="btn sec sm" data-a="nav" data-v="home">새로고침</button>') +
     '<div class="grid">' + stat('전체 사용자', s.users, '카카오 연결 ' + s.users_linked + '명') + stat('오늘 가입', s.new_today) + stat('오늘 이용', s.active_today, '측정값이 올라온 사람') + stat('최근 7일 이용', s.active_7d) +
-    stat('진행 중 대결', s.groups_active, '1:1 ' + s.duels_active + '개') + stat('오늘 만든 대결', s.groups_new_today) + stat('새 문의', s.feedback_new, '', s.feedback_new > 0) + stat('새 신고', s.reports_new, '', s.reports_new > 0) + stat('정지 중', s.banned) + '</div>' +
+    stat('진행 중 대결', s.groups_active, '1:1 ' + s.duels_active + '개') + stat('시작 전 대결', s.groups_pending, '상대를 기다리는 방') + stat('오늘 만든 대결', s.groups_new_today) + stat('새 문의', s.feedback_new, '', s.feedback_new > 0) + stat('새 신고', s.reports_new, '', s.reports_new > 0) + stat('정지 중', s.banned) + '</div>' +
     '<div class="two"><div class="card"><h2>하루 가입자</h2><div class="cap">최근 14일</div>' + bars(s.series, 'signups', '명') + '</div>' +
-    '<div class="card"><h2>하루 이용자</h2><div class="cap">최근 14일, 측정값이 올라온 사람 수</div>' + bars(s.series, 'active', '명') + '</div></div>');
+    '<div class="card"><h2>하루 이용자</h2><div class="cap">최근 14일, 측정값이 올라온 사람 수</div>' + bars(s.series, 'active', '명') + '</div></div>' +
+    '<div class="two" style="margin-top:12px"><div class="card"><h2>앱 버전</h2><div class="cap">최근 7일 안에 기록을 올린 사람 수' + (mv ? ' · 필수 업데이트 ' + esc(s.min_version.name || mv) + ' 이상' : '') + '</div>' +
+    hbars((s.versions || []).map(function (v) { var old = mv && vnum(v.v) && vnum(v.v) < mv; return { l: v.v, n: v.n, tag: old ? '업데이트 필요' : '', tagc: 'r' }; }), '명') + '</div>' +
+    '<div class="card"><h2>진행 중 대결의 승부 방식</h2><div class="cap">지금 진행 중인 대결을 방식별로 센 수</div>' +
+    hbars(['single', 'daily', 'total', 'limit', 'old'].filter(function (k) { return (s.modes || {})[k]; }).map(function (k) { return { l: MN[k], n: s.modes[k] }; }), '개') + '</div></div>');
 }
 function pager(st, total) {
   return '<div class="pg"><span class="sub">' + (total ? (st.off + 1) + '–' + Math.min(total, st.off + PAGE) + ' / ' + total : '0') + '</span><button class="btn sec sm" data-a="pg" data-d="-1"' + (st.off ? '' : ' disabled') + '>이전</button><button class="btn sec sm" data-a="pg" data-d="1"' + (st.off + PAGE < total ? '' : ' disabled') + '>다음</button></div>';
@@ -232,15 +250,18 @@ function grLoad() {
   rpc('admin_groups', { p_q: g.q || null, p_limit: PAGE, p_offset: g.off }).then(function (r) {
     S.grRows = r.rows;
     setMain(head('대결') + '<div class="card"><form class="bar-tools" id="grf"><input class="inp" id="gr_q" placeholder="대결 이름 또는 참가 코드" value="' + esc(g.q) + '" style="flex:1;max-width:320px"><button class="btn sec" type="submit">찾기</button></form>' +
-      '<div class="tw"><table><tr><th>이름</th><th>종류</th><th>방장</th><th>인원</th><th>측정</th><th>벌칙</th><th>만든 날</th><th>상태</th></tr>' +
+      '<div class="tw"><table><tr><th>이름</th><th>방식</th><th>방장</th><th>인원</th><th>기간</th><th>측정</th><th>벌칙</th><th>만든 날</th><th>상태</th></tr>' +
       r.rows.map(function (x) {
-        return '<tr class="row" data-a="group" data-id="' + x.id + '"><td><b>' + esc(x.name) + '</b></td><td>' + (x.kind === 'duel' ? '1:1' : '그룹') + '</td><td>' + esc(x.owner_nickname || '') + '</td><td class="n">' + x.n_members + '</td><td>' + (x.targets || []).map(function (t) { return TN[t] || t; }).join(', ') + '</td><td>' + esc(x.penalty || '') + '</td><td class="n">' + dt(x.created_at) + '</td>' +
-          '<td>' + (x.ended ? '<span class="pill">종료</span>' : x.status === 'pending' ? '<span class="pill w">수락 대기</span>' : '<span class="pill b">진행 중</span>') + '</td></tr>';
+        return '<tr class="row" data-a="group" data-id="' + x.id + '"><td><b>' + esc(x.name) + '</b></td><td>' + (MN[x.mode] || MN.old) + ' <span class="sub">' + (x.kind === 'duel' ? '1:1' : '여럿') + '</span></td><td>' + esc(x.owner_nickname || '') + '</td><td class="n">' + x.n_members + '</td><td class="n">' + gSpan(x) + '</td><td>' + (x.targets || []).map(function (t) { return TN[t] || t; }).join(', ') + '</td><td>' + esc(x.penalty || '') + '</td><td class="n">' + dt(x.created_at) + '</td>' +
+          '<td>' + gState(x) + '</td></tr>';
       }).join('') + '</table></div>' + (r.rows.length ? '' : '<div class="empty">찾는 대결이 없어요.</div>') + pager(g, r.total) + '</div>');
   }).catch(fail);
 }
-function cfgView(notice, det) {
-  setMain(head('공지·감지 설정') +
+function cfgView(notice, det, st) {
+  var mv = (st && st.min_version) || {}, low = mv.num ? (st.versions || []).filter(function (v) { return vnum(v.v) && vnum(v.v) < mv.num; }).reduce(function (a, v) { return a + v.n; }, 0) : 0;
+  setMain(head('공지·업데이트·감지 설정') +
+    '<div class="card" style="margin-bottom:12px"><h2>필수 업데이트</h2><div class="cap">여기 적은 버전보다 낮은 앱은 열면 업데이트 안내만 보여요. 새 버전이 플레이 스토어에 실제로 풀린 뒤에 올리세요. 비우고 저장하면 꺼져요.</div>' +
+    '<div class="bar-tools"><input class="inp" id="mv" maxlength="8" style="width:140px" placeholder="예: 1.0.11" value="' + esc(mv.num ? (mv.name || '') : '') + '"><button class="btn" data-a="mvSave">저장</button><span class="sub">' + (mv.num ? '지금 ' + esc(mv.name || mv.num) + ' 이상만 쓸 수 있어요' + (low ? ' · 최근 7일 이용자 중 ' + low + '명이 그보다 낮은 버전' : '') : '지금은 꺼져 있어요') + '</span></div></div>' +
     '<div class="card" style="margin-bottom:12px"><h2>앱 첫 화면 공지</h2><div class="cap">점검이나 업데이트 안내를 한 줄로 띄워요. 비우고 저장하면 공지가 사라져요. 사용자는 한 번 닫으면 같은 공지를 다시 보지 않아요.</div>' +
     '<div class="bar-tools"><input class="inp" id="nt" maxlength="200" style="flex:1" placeholder="예: 오늘 밤 11시에 10분간 점검이 있어요" value="' + esc((notice && notice.text) || '') + '"><button class="btn" data-a="ntSave">저장</button></div></div>' +
     '<div class="card"><h2>쇼츠·릴스 감지 설정</h2><div class="cap">유튜브·인스타그램이 화면 구조를 바꿔서 쇼츠/릴스 시간이 안 잡힐 때, 앱 업데이트 없이 여기서 화면 식별자를 고쳐요. 앱은 다음 반영(약 15분) 때 새 값을 받아요. 잘못 고치면 측정이 멈추니 바꾸기 전 값을 복사해 두세요.</div>' +
@@ -274,8 +295,8 @@ function groupDr(id) {
   openDr('<div class="empty">불러오는 중…</div>');
   rpc('admin_group_members', { p_id: id }).then(function (ms) {
     openDr('<div class="head" style="margin-bottom:10px"><h2 style="flex:1">' + esc(g.name) + '</h2><button class="btn sec sm" data-a="closeDr">닫기</button></div><div class="mono">' + esc(g.id) + '</div>' +
-      '<div style="margin-top:12px"><div class="kv"><span>종류</span><b>' + (g.kind === 'duel' ? '1:1' : '그룹') + '</b></div><div class="kv"><span>참가 코드</span><b>' + esc(g.invite_code) + '</b></div><div class="kv"><span>측정</span><b>' + (g.targets || []).map(function (t) { return TN[t] || t; }).join(', ') + '</b></div>' +
-      '<div class="kv"><span>벌칙</span><b>' + esc(g.penalty || '없음') + '</b></div><div class="kv"><span>기간</span><b>' + (g.duration_days ? g.duration_days + '일' : '무기한') + '</b></div><div class="kv"><span>시작</span><b>' + dt(g.start_at) + '</b></div><div class="kv"><span>끝</span><b>' + (g.end_at ? dt(g.end_at) : '–') + '</b></div></div>' +
+      '<div style="margin-top:12px"><div class="kv"><span>상태</span><b>' + gState(g) + '</b></div><div class="kv"><span>승부 방식</span><b>' + (MN[g.mode] || MN.old) + ' · ' + (g.kind === 'duel' ? '1:1' : '여럿') + '</b></div>' + (gWin(g) ? '<div class="kv"><span>매일 재는 시간</span><b>' + gWin(g) + (g.now_start ? ' · 첫 판은 지금부터' : '') + '</b></div>' : '') + (g.baseline_min ? '<div class="kv"><span>하루 제한</span><b>' + g.baseline_min + '분</b></div>' : '') + '<div class="kv"><span>참가 코드</span><b>' + esc(g.invite_code) + '</b></div><div class="kv"><span>측정</span><b>' + (g.targets || []).map(function (t) { return TN[t] || t; }).join(', ') + '</b></div>' +
+      '<div class="kv"><span>벌칙</span><b>' + esc(g.penalty || '없음') + '</b></div><div class="kv"><span>만든 때</span><b>' + dt(g.created_at) + '</b></div><div class="kv"><span>' + (g.mode && g.status === 'pending' ? '시작 예정' : '시작') + '</span><b>' + dt(g.mode ? (g.count_at || g.sched_at) : g.start_at) + '</b></div><div class="kv"><span>끝</span><b>' + (g.end_at ? dt(g.end_at) : '무기한') + '</b></div></div>' +
       '<div class="sec"><h3>참가자 ' + ms.length + '명</h3>' + ms.map(function (m) { return '<div class="kv"><span style="color:var(--tx)"><b>' + esc(m.nickname) + '</b> <span class="sub">' + (m.role === 'owner' ? '방장' : '') + (m.status !== 'active' ? ' ' + (m.status === 'kicked' ? '내보내짐' : '나감') : '') + '</span></span><button class="btn sec sm" data-a="user" data-id="' + m.user_id + '">내역</button></div>'; }).join('') + '</div>' +
       '<div class="sec"><h3>대결 지우기</h3><button class="btn sec" style="color:var(--red)" data-a="delGroup" data-id="' + g.id + '" data-n="' + esc(g.name) + '">이 대결 지우기</button><div class="sub" style="margin-top:6px">약관에 어긋나는 대결 이름·벌칙일 때 써요. 참가자 모두에게서 사라지고 되돌릴 수 없어요.</div></div>');
   }).catch(function (e) { toast(e.message); closeDr(); });
@@ -297,6 +318,12 @@ var ACT = {
   unban: function (d) { rpc('admin_unban', { p_id: d.id }).then(function () { toast('정지를 풀었어요'); S.usRows = null; userDr(d.id); if (S.view === 'users') usLoad(); }).catch(function (e) { toast(e.message); }); },
   delUser: function (d) { if (!confirm(d.n + ' 계정과 모든 기록을 지울까요? 되돌릴 수 없어요.')) return; rpc('admin_delete_user', { p_id: d.id }).then(function () { toast('지웠어요'); closeDr(); if (S.view === 'users') usLoad(); }).catch(function (e) { toast(e.message); }); },
   delGroup: function (d) { if (!confirm("'" + d.n + "' 대결을 지울까요? 되돌릴 수 없어요.")) return; rpc('admin_group_delete', { p_id: d.id }).then(function () { toast('지웠어요'); closeDr(); grLoad(); }).catch(function (e) { toast(e.message); }); },
+  mvSave: function () {
+    var v = $('#mv').value.trim();
+    if (v && !/^\d{1,2}\.\d{1,2}\.\d{1,2}$/.test(v)) { toast('버전은 1.0.11 같은 모양으로 적어 주세요'); return; }
+    if (!confirm(v ? v + ' 보다 낮은 버전은 앱을 쓸 수 없게 돼요. 이 버전이 플레이 스토어에 풀린 게 맞나요?' : '필수 업데이트를 끌까요?')) return;
+    rpc('admin_minver_set', { p_version: v }).then(function () { toast(v ? '필수 업데이트를 ' + v + '로 올렸어요' : '필수 업데이트를 껐어요'); load(); }).catch(function (e) { toast(e.message); });
+  },
   ntSave: function () { rpc('admin_notice_set', { p_text: $('#nt').value }).then(function () { toast($('#nt').value.trim() ? '공지를 올렸어요' : '공지를 내렸어요'); }).catch(function (e) { toast(e.message); }); },
   detSave: function () { var v; try { v = JSON.parse($('#det').value); } catch (e) { toast('JSON 형식이 올바르지 않아요'); return; } if (!confirm('감지 설정을 바꿀까요? 모든 사용자에게 적용돼요.')) return; rpc('admin_config_set', { p_value: v }).then(function () { toast('저장했어요'); }).catch(function (e) { toast(e.message); }); }
 };
@@ -327,8 +354,9 @@ var demo = (function () {
   function rnd(i) { var x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
   var users = names.map(function (n, i) { return { id: '0000000' + i + '-demo', nickname: n, created_at: new Date(now - (i * 1.7 + 0.2) * D).toISOString(), banned: i === 9, banned_until: i === 9 ? new Date(now + 5 * D).toISOString() : null, ban_reason: i === 9 ? '부적절한 대결 이름' : null, anonymous: i % 3 === 1, provider: i % 3 === 1 ? '' : 'kakao', email: '', last_sync: i === 11 ? null : new Date(now - rnd(i) * 30 * 36e5).toISOString(), app_version: '1.0.0', usage_ok: i !== 11, a11y_ok: i % 4 !== 2, n_groups: Math.floor(rnd(i + 3) * 4) }; });
   var groups = [['쇼츠 끊기 대결', 'duel', 2, '진 사람이 커피 사기', ['yt_shorts', 'ig_reels']], ['우리 가족 디톡스', 'party', 14, '꼴찌가 주말 설거지', ['youtube', 'instagram']], ['릴스 참기 한 판', 'duel', 2, '', ['ig_reels']], ['회사 3팀 게임 금지', 'party', 7, '1등에게 점심', ['games']], ['틱톡 줄이기', 'duel', 1, '', ['tiktok']]].map(function (g, i) {
-    return { id: 'g' + i + '-demo', name: g[0], kind: g[1], status: i === 4 ? 'pending' : 'active', invite_code: ['K7QM2X', 'P3WD9A', 'R8TN4C', 'M2HV6B', 'Z5JX3D'][i], targets: g[4], penalty: g[3], baseline_min: 120, duration_days: i === 1 ? null : 7, start_at: new Date(now - (i + 2) * D).toISOString(), end_at: i === 2 ? new Date(now - D).toISOString() : i === 1 ? null : new Date(now + (5 - i) * D).toISOString(), created_at: new Date(now - (i + 2) * D).toISOString(), ended: i === 2, owner_nickname: names[i], n_members: g[2] };
+    return { id: 'g' + i + '-demo', name: g[0], kind: g[1], status: i === 4 ? 'pending' : 'active', invite_code: ['K7QM2X', 'P3WD9A', 'R8TN4C', 'M2HV6B', 'Z5JX3D'][i], targets: g[4], penalty: g[3], baseline_min: 120, duration_days: i === 1 ? null : 7, start_at: new Date(now - (i + 2) * D).toISOString(), end_at: i === 2 ? new Date(now - D).toISOString() : i === 1 ? null : new Date(now + (5 - i) * D).toISOString(), created_at: new Date(now - (i + 2) * D).toISOString(), ended: i === 2, owner_nickname: names[i], n_members: g[2], mode: [null, 'daily', 'single', 'limit', 'daily'][i], sched_at: new Date(now - (i === 4 ? 0.02 : i + 2) * D).toISOString(), count_at: i === 4 ? null : new Date(now - (i + 2) * D).toISOString(), cutoff_hour: 18, win_start: i === 3 ? 9 : 0, now_start: i === 1 };
   });
+  var minver = { num: 10010, name: '1.0.10' };
   var fb = [
     { kind: 'ask', nickname: '지은', user_id: users[1].id, body: '릴스 시간이 실제보다 적게 나오는 것 같아요. 인스타 업데이트한 뒤부터 그래요.', device: 'SM-S921N / Android 15', app_version: '1.0.0', status: 'new' },
     { kind: 'ask', nickname: '현우', user_id: users[2].id, body: '주간 결과를 카톡으로 공유하는 기능이 있으면 좋겠어요!', device: 'SM-A546S / Android 14', app_version: '1.0.0', status: 'new' },
@@ -342,7 +370,7 @@ var demo = (function () {
     admin_stats: function () {
       var t0 = Math.floor((now + 9 * 36e5) / D) * D - 9 * 36e5, series = [];
       for (var i = 13; i >= 0; i--) series.push({ day: new Date(t0 - i * D).toISOString(), signups: Math.round(2 + rnd(i) * 9 + (13 - i) * 0.5), active: Math.round(30 + (13 - i) * 6 + rnd(i + 5) * 18) });
-      return { users: 1284, users_linked: 861, new_today: series[13].signups, active_today: series[13].active, active_7d: 412, groups_active: 96, duels_active: 71, groups_new_today: 8, feedback_new: fb.filter(function (x) { return x.kind === 'ask' && x.status === 'new'; }).length, reports_new: fb.filter(function (x) { return x.kind === 'report' && x.status === 'new'; }).length, banned: 1, series: series, now: new Date().toISOString() };
+      return { users: 1284, users_linked: 861, new_today: series[13].signups, active_today: series[13].active, active_7d: 412, groups_active: 96, duels_active: 71, groups_new_today: 8, feedback_new: fb.filter(function (x) { return x.kind === 'ask' && x.status === 'new'; }).length, reports_new: fb.filter(function (x) { return x.kind === 'report' && x.status === 'new'; }).length, banned: 1, series: series, now: new Date().toISOString(), groups_pending: 5, modes: { single: 21, daily: 44, total: 6, limit: 17, old: 8 }, versions: [{ v: '1.0.11', n: 268 }, { v: '1.0.10', n: 121 }, { v: '1.0.9', n: 19 }, { v: '1.0.6', n: 4 }], min_version: minver };
     },
     admin_feedback: function (a) { return page(fb.filter(function (x) { return x.kind === a.p_kind && (!a.p_status || x.status === a.p_status); }), a); },
     admin_feedback_set: function (a) { var x = fb.filter(function (f) { return f.id === a.p_id; })[0]; x.status = a.p_status; if (a.p_note != null) x.note = a.p_note; return null; },
@@ -363,6 +391,7 @@ var demo = (function () {
     admin_group_members: function (a) { var g = groups.filter(function (x) { return x.id === a.p_id; })[0]; return users.slice(0, Math.min(g.n_members, 6)).map(function (u, i) { return { user_id: u.id, nickname: u.nickname, role: i ? 'member' : 'owner', status: 'active' }; }); },
     admin_group_delete: function (a) { groups = groups.filter(function (x) { return x.id !== a.p_id; }); return null; },
     admin_notice_get: function () { return notice; }, admin_notice_set: function (a) { notice = { text: a.p_text }; return null; },
+    admin_minver_set: function (a) { var m = /^(\d+)\.(\d+)\.(\d+)$/.exec(a.p_version || ''); minver = m ? { num: +m[1] * 10000 + +m[2] * 100 + +m[3], name: a.p_version } : { num: 0 }; return minver; },
     admin_config_get: function () { return det; }, admin_config_set: function (a) { det = a.p_value; return null; }
   };
 })();
