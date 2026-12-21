@@ -33,6 +33,7 @@ main{padding:28px 32px 60px;min-width:0}
 .stat .s{font-size:12px;color:var(--sub)}
 .stat.alert{box-shadow:inset 0 0 0 2px #FFD43B}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:18px;background:#fff;color:var(--tx);box-shadow:inset 0 0 0 1.5px #DDE1E7}.alt{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.alt summary{cursor:pointer;font-size:13.5px;color:var(--sub);font-weight:600}
 .hb{display:flex;flex-direction:column;gap:10px;margin-top:14px}.hr{display:grid;grid-template-columns:minmax(90px,150px) 1fr 54px;align-items:center;gap:10px;font-size:13.5px}.hr span{color:var(--tx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hr .pill{font-style:normal;font-size:11px}.ht{height:10px;border-radius:5px;background:#EEF0F4;overflow:hidden}.ht i{display:block;height:100%;border-radius:5px;background:var(--blue)}.hr b{text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
 .card h2{font-size:15px;font-weight:800;margin-bottom:2px}
 .card .cap{font-size:12.5px;color:var(--sub);margin-bottom:10px}
@@ -154,6 +155,23 @@ function login(email, pw) {
       });
     });
 }
+// 구글 로그인: Supabase 로그인 창으로 갔다가, 주소 뒤(#access_token=…)에 토큰을 달고 이 페이지로 돌아온다
+function oauthGo() { location.href = CFG.supabaseUrl + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(location.origin + location.pathname); }
+function oauthBack() {
+  var h = location.hash.replace(/^#/, ''); if (!/access_token=|error=/.test(h)) return null;
+  var q = {}; h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }   // 토큰이 주소창에 남지 않게 지운다
+  if (!q.access_token) return Promise.reject(new Error(/provider is not enabled/i.test(q.error_description || '') ? '구글 로그인이 아직 서버에 켜져 있지 않아요' : (q.error_description || '로그인하지 못했어요')));
+  S.tok = q.access_token;
+  return fetch(CFG.supabaseUrl + '/auth/v1/user', { headers: { apikey: CFG.anonKey, Authorization: 'Bearer ' + S.tok } }).then(function (r) { return r.json(); }).then(function (u) {
+    var email = (u && u.email) || '';
+    return rpc('admin_me').then(function (ok) {
+      if (!ok) { S.tok = null; throw new Error((email || '이 계정') + ' 은 관리자로 등록돼 있지 않아요'); }
+      S.email = email;
+      sessionStorage.setItem('detoxvs_admin', JSON.stringify({ tok: S.tok, email: email, exp: Date.now() + (+q.expires_in || 3600) * 1000 - 60000 }));
+    });
+  });
+}
 function logout() { S.tok = null; try { sessionStorage.removeItem('detoxvs_admin'); } catch (e) { } render(); }
 
 /* ---- 화면 ---- */
@@ -175,9 +193,11 @@ function setupView() {
     '<button class="btn" data-a="saveCfg">저장</button><p style="margin-top:14px;text-align:center"><a href="?demo">데모 데이터로 둘러보기</a></p></div></div>';
 }
 function loginView() {
-  return '<div class="login"><form class="card" id="lf"><h1>디톡스vs 관리자</h1><p class="sub" style="margin-top:6px">관리자로 등록된 계정만 들어올 수 있어요.</p>' +
-    '<label>이메일</label><input class="inp" id="l_email" type="email" autocomplete="username" required><label>비밀번호</label><input class="inp" id="l_pw" type="password" autocomplete="current-password" required>' +
-    '<button class="btn" type="submit">로그인</button><div class="err" id="l_err"></div></form></div>';
+  return '<div class="login"><div class="card"><h1>디톡스vs 관리자</h1><p class="sub" style="margin-top:6px">관리자로 등록된 계정만 들어올 수 있어요.</p>' +
+    '<button class="btn gbtn" data-a="gLogin"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>구글 계정으로 로그인</button>' +
+    '<div class="err" id="g_err">' + esc(S.loginErr || '') + '</div>' +
+    '<details class="alt"' + (S.loginErr ? '' : '') + '><summary>이메일로 로그인</summary><form id="lf"><label>이메일</label><input class="inp" id="l_email" type="email" autocomplete="username" required><label>비밀번호</label><input class="inp" id="l_pw" type="password" autocomplete="current-password" required>' +
+    '<button class="btn" type="submit">로그인</button><div class="err" id="l_err"></div></form></details></div></div>';
 }
 function head(title, right) { return (DEMO ? '<div class="demo">데모 데이터예요. 실제 서버와 연결돼 있지 않아요.</div>' : '') + '<div class="head"><h1>' + title + '</h1>' + (right || '') + '</div>'; }
 function setMain(h) { var m = $('#main'); if (m) m.innerHTML = h; }
@@ -306,6 +326,7 @@ function groupDr(id) {
 var ACT = {
   nav: function (d) { S.view = d.v; render(); },
   logout: logout,
+  gLogin: function () { S.loginErr = ''; oauthGo(); },
   saveCfg: function () { var u = $('#c_url').value.trim().replace(/\/+$/, ''), k = $('#c_key').value.trim(); if (!/^https:\/\//.test(u) || k.length < 20) { toast('주소와 키를 확인해 주세요'); return; } CFG = { supabaseUrl: u, anonKey: k }; localStorage.setItem('detoxvs_admin_cfg', JSON.stringify(CFG)); render(); },
   pg: function (d) { var st = S.view === 'users' ? S.us : S.view === 'groups' ? S.gr : S.fb; st.off = Math.max(0, st.off + (+d.d) * PAGE); load(); },
   fbStatus: function (d) { S.fb.status = d.v; S.fb.off = 0; fbLoad(); },
@@ -395,7 +416,8 @@ var demo = (function () {
     admin_config_get: function () { return det; }, admin_config_set: function (a) { det = a.p_value; return null; }
   };
 })();
-render();
+var ob = DEMO ? null : oauthBack();
+if (ob) { document.getElementById('app').innerHTML = '<div class="login"><div class="card"><div class="empty">로그인 확인 중…</div></div></div>'; ob.then(function () { render(); }).catch(function (e) { S.tok = null; S.loginErr = e.message; render(); }); } else render();
 })();
 </script>
 </body>
