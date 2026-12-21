@@ -257,7 +257,7 @@ function anView(a) {
 function hlView(h) {
   var cs = h.checks || [], bad = cs.filter(function (c) { return c.level !== 'ok'; }).length;
   setMain(head('점검', '<span class="sub">' + dt(h.now) + ' 기준</span><button class="btn sec sm" data-a="nav" data-v="health">다시 확인</button>') +
-    '<div class="card"><h2>' + (bad ? '확인할 것 ' + bad + '건' : '모두 정상이에요') + '</h2><div class="cap">서버에 쌓인 기록으로 측정이 제대로 되는지 봐요. 관리자 계정으로 앱을 쓰고 있으면, 걸린 항목이 있을 때 폰에 알림이 와요(6시간마다 확인).</div>' +
+    '<div class="card"><h2>' + (bad ? '확인할 것 ' + bad + '건' : '모두 정상이에요') + '</h2><div class="cap">서버에 쌓인 기록으로 측정이 제대로 되는지 봐요. 이 탭을 열 때마다 새로 확인해요.</div>' +
     cs.map(function (c) { return '<div class="kv"><span style="color:var(--tx)"><span class="pill ' + (c.level === 'bad' ? 'r' : c.level === 'warn' ? 'w' : 'g') + '">' + (c.level === 'bad' ? '문제' : c.level === 'warn' ? '주의' : '정상') + '</span> <b>' + esc(c.title) + '</b></span><b class="sub" style="font-weight:600">' + esc(c.detail) + '</b></div>'; }).join('') + '</div>');
 }
 function pager(st, total) {
